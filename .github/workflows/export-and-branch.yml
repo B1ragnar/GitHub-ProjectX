@@ -1,0 +1,70 @@
+name: Export Power Platform Solution
+
+on:
+  workflow_dispatch:
+    inputs:
+      solution_name:
+        description: "Name of the Power Platform solution to export"
+        required: true
+        default: "HodlyholdingsCore"
+      environment_url:
+        description: "URL of the source (dev) environment"
+        required: true
+
+env:
+  SOLUTION_EXPORTED_FOLDER: out/exported
+  SOLUTION_FOLDER: solutions
+
+jobs:
+  export-from-dev:
+    runs-on: ubuntu-latest
+    environment: development
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Install Power Platform CLI (pac)
+        uses: microsoft/powerplatform-actions/actions-install@v1
+
+      - name: Export solution as unmanaged
+        uses: microsoft/powerplatform-actions/export-solution@v1
+        with:
+          environment-url: ${{ github.event.inputs.environment_url }}
+          app-id: ${{ secrets.CLIENT_ID }}
+          client-secret: ${{ secrets.CLIENT_SECRET }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          solution-name: ${{ github.event.inputs.solution_name }}
+          solution-output-file: ${{ env.SOLUTION_EXPORTED_FOLDER }}/${{ github.event.inputs.solution_name }}_unmanaged.zip
+          managed: false
+
+      - name: Export solution as managed
+        uses: microsoft/powerplatform-actions/export-solution@v1
+        with:
+          environment-url: ${{ github.event.inputs.environment_url }}
+          app-id: ${{ secrets.CLIENT_ID }}
+          client-secret: ${{ secrets.CLIENT_SECRET }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          solution-name: ${{ github.event.inputs.solution_name }}
+          solution-output-file: ${{ env.SOLUTION_EXPORTED_FOLDER }}/${{ github.event.inputs.solution_name }}_managed.zip
+          managed: true
+
+      - name: Unpack solution
+        uses: microsoft/powerplatform-actions/unpack-solution@v1
+        with:
+          solution-file: ${{ env.SOLUTION_EXPORTED_FOLDER }}/${{ github.event.inputs.solution_name }}_unmanaged.zip
+          solution-folder: ${{ env.SOLUTION_FOLDER }}/${{ github.event.inputs.solution_name }}
+          solution-type: "Both"
+
+      - name: Create pull request with exported solution
+        uses: peter-evans/create-pull-request@v6
+        with:
+          commit-message: "feat: export ${{ github.event.inputs.solution_name }} from dev"
+          title: "Export: ${{ github.event.inputs.solution_name }}"
+          body: |
+            Automated export of Power Platform solution **${{ github.event.inputs.solution_name }}** from dev environment.
+            Source environment: `${{ github.event.inputs.environment_url }}`
+          branch: "export/${{ github.event.inputs.solution_name }}"
+          labels: "power-platform,export"

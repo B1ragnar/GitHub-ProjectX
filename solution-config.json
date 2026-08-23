@@ -1,0 +1,27 @@
+{
+  "SolutionName": "HodlyholdingsCore",
+  "Publisher": {
+    "Name": "Hodlyholdings",
+    "Prefix": "hodlyholdings",
+    "CustomizationPrefix": "hodlyholdings"
+  },
+  "Environments": {
+    "Development": {
+      "Description": "Developer sandbox environment — solution is exported from here",
+      "UrlSecret": "DEV_ENVIRONMENT_URL"
+    },
+    "Test": {
+      "Description": "Shared test environment — managed solution is deployed here on every merge to main",
+      "UrlSecret": "TEST_ENVIRONMENT_URL"
+    },
+    "Production": {
+      "Description": "Production environment — managed solution is deployed here via manual workflow_dispatch",
+      "UrlSecret": "PROD_ENVIRONMENT_URL"
+    }
+  },
+  "ServicePrincipal": {
+    "ClientIdSecret": "CLIENT_ID",
+    "ClientSecretSecret": "CLIENT_SECRET",
+    "TenantIdSecret": "TENANT_ID"
+  }
+}
