@@ -1,0 +1,143 @@
+name: Deploy Power Platform Solution
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "solutions/**"
+  workflow_dispatch:
+    inputs:
+      solution_name:
+        description: "Name of the Power Platform solution to deploy"
+        required: true
+        default: "HodlyholdingsCore"
+      target_environment:
+        description: "Target environment (test or prod)"
+        required: true
+        default: "test"
+        type: choice
+        options:
+          - test
+          - prod
+
+env:
+  SOLUTION_FOLDER: solutions
+  SOLUTION_OUTBOUND_FOLDER: out/solutions
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      solution_name: ${{ steps.get-solution.outputs.solution_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Determine solution name
+        id: get-solution
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            echo "solution_name=${{ github.event.inputs.solution_name }}" >> $GITHUB_OUTPUT
+          else
+            # Derive solution name from changed paths on push
+            CHANGED=$(git diff --name-only HEAD~1 HEAD -- 'solutions/**' | head -1)
+            SOL=$(echo "$CHANGED" | cut -d'/' -f2)
+            echo "solution_name=$SOL" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Install Power Platform CLI (pac)
+        uses: microsoft/powerplatform-actions/actions-install@v1
+
+      - name: Pack unmanaged solution
+        uses: microsoft/powerplatform-actions/pack-solution@v1
+        with:
+          solution-folder: ${{ env.SOLUTION_FOLDER }}/${{ steps.get-solution.outputs.solution_name }}
+          solution-file: ${{ env.SOLUTION_OUTBOUND_FOLDER }}/${{ steps.get-solution.outputs.solution_name }}_unmanaged.zip
+          solution-type: Unmanaged
+
+      - name: Pack managed solution
+        uses: microsoft/powerplatform-actions/pack-solution@v1
+        with:
+          solution-folder: ${{ env.SOLUTION_FOLDER }}/${{ steps.get-solution.outputs.solution_name }}
+          solution-file: ${{ env.SOLUTION_OUTBOUND_FOLDER }}/${{ steps.get-solution.outputs.solution_name }}_managed.zip
+          solution-type: Managed
+
+      - name: Upload solution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.get-solution.outputs.solution_name }}-artifacts
+          path: ${{ env.SOLUTION_OUTBOUND_FOLDER }}/
+
+  deploy-to-test:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: test
+    if: github.event.inputs.target_environment == 'test' || github.event_name == 'push'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download solution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.solution_name }}-artifacts
+          path: out/solutions/
+
+      - name: Install Power Platform CLI (pac)
+        uses: microsoft/powerplatform-actions/actions-install@v1
+
+      - name: Import managed solution to test
+        uses: microsoft/powerplatform-actions/import-solution@v1
+        with:
+          environment-url: ${{ secrets.TEST_ENVIRONMENT_URL }}
+          app-id: ${{ secrets.CLIENT_ID }}
+          client-secret: ${{ secrets.CLIENT_SECRET }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          solution-file: out/solutions/${{ needs.build.outputs.solution_name }}_managed.zip
+          force-overwrite: true
+          publish-changes: true
+          skip-dependency-check: false
+          run-asynchronously: true
+          max-async-wait-time: 60
+          use-deployment-settings-file: true
+          deployment-settings-file: deployment-settings/test.json
+
+  deploy-to-prod:
+    needs: [build, deploy-to-test]
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.event.inputs.target_environment == 'prod'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download solution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.solution_name }}-artifacts
+          path: out/solutions/
+
+      - name: Install Power Platform CLI (pac)
+        uses: microsoft/powerplatform-actions/actions-install@v1
+
+      - name: Import managed solution to production
+        uses: microsoft/powerplatform-actions/import-solution@v1
+        with:
+          environment-url: ${{ secrets.PROD_ENVIRONMENT_URL }}
+          app-id: ${{ secrets.CLIENT_ID }}
+          client-secret: ${{ secrets.CLIENT_SECRET }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          solution-file: out/solutions/${{ needs.build.outputs.solution_name }}_managed.zip
+          force-overwrite: true
+          publish-changes: true
+          skip-dependency-check: false
+          run-asynchronously: true
+          max-async-wait-time: 120
+          use-deployment-settings-file: true
+          deployment-settings-file: deployment-settings/prod.json

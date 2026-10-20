@@ -1,0 +1,24 @@
+{
+  "EnvironmentVariables": [
+    {
+      "SchemaName": "hodlyholdings_ServiceEndpointUrl",
+      "Value": "https://test-api.hodlyholdings.internal"
+    },
+    {
+      "SchemaName": "hodlyholdings_StorageAccountName",
+      "Value": "hodlyholdingstest"
+    }
+  ],
+  "ConnectionReferences": [
+    {
+      "LogicalName": "hodlyholdings_sharedcommondataserviceforapps_",
+      "ConnectionId": "",
+      "ConnectorId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+    },
+    {
+      "LogicalName": "hodlyholdings_sharedoffice365_",
+      "ConnectionId": "",
+      "ConnectorId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+    }
+  ]
+}
